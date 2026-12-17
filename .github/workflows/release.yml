@@ -1,0 +1,37 @@
+# 배포판 만들기: GitHub 의 Actions → "배포판 만들기" → Run workflow 에서 버전만 적으면
+# Windows·Mac 설치 파일을 만들어 Releases 에 올린다.
+name: 배포판 만들기
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '버전 (예: 1.5)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest  # 아이콘에 맑은 고딕을 쓴다
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 설치 파일 만들기
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "버전은 1.5 처럼 적어 주세요"; exit 1; }
+          test -f C:/Windows/Fonts/malgunbd.ttf || { echo "맑은 고딕이 없어 아이콘을 만들 수 없습니다"; exit 1; }
+          pip install pillow
+          python packaging/win/build_win.py --out "MinhwaLineart-windows-v$VERSION.zip"
+          python packaging/mac/build_mac.py --out "MinhwaLineart-mac-v$VERSION.zip"
+      - name: Releases 에 올리기
+        run: |
+          gh release create "v$VERSION" MinhwaLineart-*.zip --target "$GITHUB_SHA" --title "민화 선화 변환기 v$VERSION" \
+            --notes "내 컴퓨터에 맞는 zip 을 받아 압축을 풀고 설치.bat(Windows) 또는 설치.command(Mac) 를 두 번 누르세요."
