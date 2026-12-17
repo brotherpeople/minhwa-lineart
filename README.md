@@ -71,3 +71,7 @@ klein 9B 는 **비상업적 용도** 로만 쓸 수 있습니다.
 - Qwen-Image-Edit 2511 (Qwen): Apache 2.0
 
 변환은 Windows 에서 [ComfyUI](https://github.com/Comfy-Org/ComfyUI), Mac 에서 [mflux](https://github.com/filipstrand/mflux) 로 합니다.
+
+## 라이선스
+
+이 프로그램의 코드는 [MIT 라이선스](LICENSE)입니다. 모델과 예시 그림은 위에 적은 각자의 조건을 따릅니다.
