@@ -11,8 +11,11 @@
   // 작업 해상도: 긴 변 1200px 기준. 세로로 긴 족자처럼 짧은 변이 600px보다 작아지면
   // 짧은 변을 600px로 맞춘다 (긴 변 최대 2400px).
   const WORK_SIZE = 1200, MIN_SHORT = 600, MAX_LONG = 2400;
-  // klein 은 약 1MP 로 그린 뒤 서버가 키워 선을 다시 세운다: 결과·저장 크기는 원본 크기 그대로(긴 변 2400~4000px 로 맞춤)
-  const HI_MIN = 2400, HI_MAX = 4000;
+  // klein 은 약 1MP 로 그린 뒤 키워 선을 다시 세운다. 화면에서는 긴 변 PREVIEW 로 보여 주고,
+  // 저장할 때 프로그램(파이썬)이 "크기" 단계의 긴 변으로 다시 그린다 (300dpi 인쇄 기준 종이 크기)
+  const PREVIEW = 3600;
+  const SIZES = [{ name: '고화질', long: 7000, paper: 'A2', cm: '42×59cm' },
+    { name: '초고화질', long: 10000, paper: 'A1', cm: '59×84cm' }, { name: '최고화질', long: 14000, paper: 'A0', cm: '84×119cm' }];
 
   // 선은 "진하기 등고선"으로 다시 그린다: 키운 진하기를 살짝 흐린 뒤, 진하기 = 기준값인 곳을 선의 테두리로 보고
   // 테두리까지의 거리(px)로 1px 폭의 부드러운 가장자리를 만든다 (계단 없이 매끈한 곡선).
@@ -58,6 +61,7 @@
     img.onload = () => {
       state.img = img;
       state.name = (file.name || 'lineart').replace(/\.[^.]+$/, '') + '_lineart';
+      Object.assign(state, { seed: 42, cache: {} });
       loadWorking();
       $('drop').hidden = true;
       document.querySelectorAll('.view').forEach((v) => { v.hidden = false; });
@@ -70,7 +74,7 @@
   function loadWorking() {
     const long = Math.max(state.img.naturalWidth, state.img.naturalHeight);
     const short = Math.min(state.img.naturalWidth, state.img.naturalHeight);
-    const s = state.klein ? Math.min(HI_MAX, Math.max(HI_MIN, long)) / long
+    const s = state.klein ? PREVIEW / long
       : Math.min(MAX_LONG / long, Math.max(WORK_SIZE / long, MIN_SHORT / short));
     const w = Math.max(1, Math.round(state.img.naturalWidth * s));
     const h = Math.max(1, Math.round(state.img.naturalHeight * s));
@@ -79,7 +83,29 @@
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(state.img, 0, 0, w, h);
     underCv.getContext('2d').drawImage(srcCv, 0, 0);
-    Object.assign(state, { w, h, rgba: ctx.getImageData(0, 0, w, h).data, line: null, seed: 42, cache: {} });
+    Object.assign(state, { w, h, rgba: ctx.getImageData(0, 0, w, h).data, line: null });
+  }
+
+  // "크기"는 저장할 때만 쓴다 (화면은 그대로)
+  function syncSize() {
+    const z = SIZES[num('size')];
+    $('sizeOut').textContent = `${z.name} · ${z.paper}`;
+    $('sizeHint').textContent = `${z.paper}(${z.cm}) 크기로 크게 인쇄해도 깨끗합니다. 클수록 저장이 오래 걸립니다.`;
+  }
+  $('size').addEventListener('input', syncSize);
+  syncSize();
+
+  // 모델 결과(약 1MP 그림)를 작업 크기로 키워 진하기(0~1, 클수록 선)로 바꾼다
+  async function toLine(blob) {
+    const { w, h } = state, bmp = await createImageBitmap(blob);
+    state.srcW = bmp.width;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data, out = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) out[i] = 1 - d[i * 4] / 255;
+    return out;
   }
 
   $('file').addEventListener('change', (e) => openFile(e.target.files[0]));
@@ -109,9 +135,10 @@
         const key = `${state.model}:${state.seed}:${state.promptVer}`;
         if (!state.cache[key] && state.klein) startProgress();
         try {
-          state.line = state.cache[key] || await LD.convert(state.rgba, state.w, state.h, state.seed, state.model);
+          state.cache[key] = state.cache[key] || await LD.convert(state.rgba, state.w, state.h, state.seed, state.model);
         } finally { stopProgress(); }
-        state.cache[key] = state.line;
+        state.line = await toLine(state.cache[key]);
+        state.result = state.cache[key];
       }
       draw();
       $('save').disabled = false;
@@ -129,8 +156,13 @@
 
   // 그림마다 진하기를 상위 0.5% 기준으로 맞춘다 (0~1)
   function normalized(s) {
-    const sorted = Float32Array.from(s).sort();
-    const top = Math.max(1e-3, sorted[Math.floor(sorted.length * 0.995)]);
+    // 큰 그림에서도 빠르게: 정렬 대신 4096칸 히스토그램으로 상위 0.5% 값을 찾는다 (진하기는 1/255 단위라 같은 값)
+    const N = 4096, hist = new Uint32Array(N + 1);
+    for (let i = 0; i < s.length; i++) hist[Math.min(N, Math.max(0, Math.round(s[i] * N)))]++;
+    let k = 0, c = 0;
+    const want = Math.floor(s.length * 0.995);
+    while (k < N && c + hist[k] <= want) c += hist[k++];
+    const top = Math.max(1e-3, k / N);
     return s.map((x) => Math.min(1, x / top));
   }
 
@@ -138,8 +170,8 @@
   function prepare() {
     const { w, h } = state;
     const n = normalized(state.line);
-    // 모델이 실제로 그린 크기 대비 확대 배율 (모델은 약 1MP 로 그림)
-    const scale = state.klein ? Math.max(1, Math.sqrt((w * h) / 1048576)) : 1;
+    // 받은 그림(모델이 그린 것을 4배 확대) 대비 화면 배율. 저장(app.py)과 같은 흐림이 되게 한다
+    const scale = state.klein ? Math.max(1, w / state.srcW) : 1;
     const b = LD.gaussianBlur(n, w, h, 0.4 * scale);
     const g = new Float32Array(w * h);
     for (let y = 0; y < h; y++) {
@@ -177,7 +209,20 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   const baseName = () => (state.name || 'lineart') + (state.seed > 42 ? `_v${state.seed - 41}` : '');
+  const blobToDataURL = (b) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   $('save').addEventListener('click', async () => {
+    if (window.pywebview?.api?.save_big && state.result) {  // 데스크탑 프로그램: 고른 크기로 다시 그려 저장
+      const z = SIZES[num('size')], s = z.long / Math.max(state.w, state.h);
+      const w = Math.round(state.w * s), h = Math.round(state.h * s);
+      const btn = $('save'), prev = $('status').textContent;
+      btn.disabled = true; setStatus(`${w.toLocaleString()}×${h.toLocaleString()}px 로 저장 중… (크면 1분 넘게 걸릴 수 있습니다)`);
+      try {
+        const path = await window.pywebview.api.save_big(await blobToDataURL(state.result), baseName() + '.png', w, h, levelOf(num('level')));
+        setStatus(path ? '저장: ' + path : prev);
+      } catch (e) { setStatus('저장 실패: ' + (e.message || e)); }
+      finally { btn.disabled = false; }
+      return;
+    }
     if (window.pywebview?.api?.save_png) {  // 데스크탑 프로그램: 운영체제 저장 창
       const path = await window.pywebview.api.save_png(outCv.toDataURL('image/png'), baseName() + '.png');
       if (path) setStatus('저장: ' + path);

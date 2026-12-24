@@ -27,7 +27,7 @@ fi
 echo "== 2/3 파이썬 3.12 + mflux + 프로그램 창 (몇 분 걸립니다)"
 mkdir -p "$SUP"
 uv venv --allow-existing --python 3.12 "$SUP/venv" || fail "파이썬 환경을 만들지 못했습니다."
-uv pip install --python "$SUP/venv/bin/python" "mflux>=0.24" "pywebview>=6" psutil pillow || fail "패키지를 설치하지 못했습니다."
+uv pip install --python "$SUP/venv/bin/python" "mflux>=0.24" "pywebview>=6" psutil pillow torch spandrel || fail "패키지를 설치하지 못했습니다."
 
 echo "== 3/3 $APP 만들기"
 rm -rf "$APP"

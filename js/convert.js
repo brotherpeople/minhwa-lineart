@@ -2,7 +2,7 @@
 (function (LD) {
   'use strict';
 
-  // 변환 서버(server/klein_server.py)에 그림을 보내고 선화 PNG 를 받아 진하기(0~1)로 바꾼다
+  // 변환 서버(server/klein_server.py)에 그림을 보내고 선화 그림(PNG Blob, 모델이 그린 크기 그대로)을 받는다
   let klein = null;  // null = 아직 모름, true/false
   async function hasKlein() {
     if (klein !== null) return klein;
@@ -29,11 +29,7 @@
       if (res.status !== 202) break;
     }
     if (!res.ok) throw new Error('변환 실패: ' + ((await res.json().catch(() => ({}))).error || res.status));
-    const img = await createImageBitmap(await res.blob());
-    ctx.clearRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
-    const d = ctx.getImageData(0, 0, w, h).data, out = new Float32Array(w * h);
-    for (let i = 0; i < w * h; i++) out[i] = 1 - d[i * 4] / 255;
-    return out;
+    return res.blob();
   }
 
   async function convert(rgba, w, h, seed, model) {

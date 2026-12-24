@@ -40,6 +40,7 @@
 - 잡선이 많다 → **선** 을 낮춥니다.
 - 잔무늬가 빠졌다 → **선** 을 높입니다.
 - 다르게 그려 보고 싶다 → **다른 버전으로 다시 그리기** 를 누릅니다.
+- 크게 인쇄하고 싶다 → 저장하기 전에 **크기** 를 고릅니다. 고화질은 A2, 초고화질은 A1, 최고화질은 A0 까지 깨끗합니다. 클수록 저장이 오래 걸립니다.
 
 ## 모델 고르기
 
@@ -64,11 +65,12 @@ klein 9B 는 **비상업적 용도** 로만 쓸 수 있습니다.
 
 ## 사용한 모델
 
-모델은 이 저장소에 들어 있지 않고, 프로그램이 공개된 곳(Hugging Face)에서 내려받습니다. 사용 조건은 모델마다 다릅니다.
+모델은 이 저장소에 들어 있지 않고, 프로그램이 공개된 곳(Hugging Face, GitHub)에서 내려받습니다. 사용 조건은 모델마다 다릅니다.
 
 - FLUX.2 klein 4B (Black Forest Labs): Apache 2.0
 - FLUX.2 klein 9B (Black Forest Labs): 비상업적 용도만
 - Qwen-Image-Edit 2511 (Qwen): Apache 2.0
+- Real-CUGAN 4x conservative ([bilibili](https://github.com/bilibili/ailab/tree/main/Real-CUGAN)): 선화를 4배로 키워 선을 매끈하게 만드는 데 씀. 저장소에 라이선스 표시가 없음
 
 변환은 Windows 에서 [ComfyUI](https://github.com/Comfy-Org/ComfyUI), Mac 에서 [mflux](https://github.com/filipstrand/mflux) 로 합니다.
 

@@ -52,7 +52,7 @@ def main():
         for d in ['css', 'js']:
             for f in sorted(os.listdir(os.path.join(REPO, d))):
                 add(z, f'payload/app/{d}/{f}', open(os.path.join(REPO, d, f), 'rb').read())
-        for f in ['klein_server.py', 'app.py']:
+        for f in ['klein_server.py', 'app.py', 'upscale.py']:
             add(z, f'payload/app/server/{f}', open(os.path.join(REPO, 'server', f), 'rb').read())
         add(z, 'payload/app/icon.png', open(os.path.join(tmp, 'icon.png'), 'rb').read())
     print('완료:', a.out, f'{os.path.getsize(a.out) / 1e6:.1f}MB')

@@ -29,6 +29,8 @@ from urllib.parse import parse_qs, urlparse
 
 from PIL import Image
 
+import upscale
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)  # index.html 이 있는 폴더
 PROMPT = (
@@ -434,6 +436,13 @@ class MfluxBackend:
             out.save(path=buf)
             pil = Image.open(buf).copy()
             os.remove(buf)
+        PROGRESS.set(stage='decode', step=STEPS)
+        up = upscale.ensure(app_models_dir())  # 선화 4배 확대 (모델을 못 받았거나 PyTorch 가 없으면 확대 없이)
+        if up:
+            try:
+                return upscale.upscale4(pil, up)
+            except Exception as e:  # noqa: BLE001
+                print('확대 실패 (확대 없이 진행):', e)
         return pil
 
 
@@ -487,7 +496,7 @@ class ComfyBackend:
         with open(p, 'w', encoding='utf-8') as f:
             f.write('minhwa:\n  base_path: ' + json.dumps(base) + '\n'
                     '  diffusion_models: diffusion_models\n  unet: unet\n  text_encoders: text_encoders\n'
-                    '  clip: text_encoders\n  vae: vae\n  loras: loras\n')
+                    '  clip: text_encoders\n  vae: vae\n  loras: loras\n  upscale_models: upscale_models\n')
         return p
 
     def stop(self):
@@ -560,10 +569,18 @@ class ComfyBackend:
 
     def _graph(self, mid, img, W, H, prefix, seed):
         if mid == 'klein4b':
-            return self._klein(img, W, H, prefix, seed, 'flux-2-klein-4b-fp8.safetensors', 'qwen_3_4b.safetensors', False)
-        if mid == 'klein9b':
-            return self._klein(img, W, H, prefix, seed, 'flux-2-klein-9b-Q4_K_M.gguf', 'qwen_3_8b_fp8mixed.safetensors', True)
-        return self._qwen(img, W, H, prefix, seed)
+            g = self._klein(img, W, H, prefix, seed, 'flux-2-klein-4b-fp8.safetensors', 'qwen_3_4b.safetensors', False)
+        elif mid == 'klein9b':
+            g = self._klein(img, W, H, prefix, seed, 'flux-2-klein-9b-Q4_K_M.gguf', 'qwen_3_8b_fp8mixed.safetensors', True)
+        else:
+            g = self._qwen(img, W, H, prefix, seed)
+        # 선화 4배 확대. 모델을 못 받았거나, 따로 떠 있던 ComfyUI(우리 모델 폴더를 모름)면 확대 없이
+        if upscale.ensure(app_models_dir()) and (self.proc or os.path.isfile(os.path.join(self.comfy_dir, 'models', upscale.NAME))):
+            save = next(v for v in g.values() if v['class_type'] == 'SaveImage')
+            g['90'] = {'class_type': 'UpscaleModelLoader', 'inputs': {'model_name': os.path.basename(upscale.NAME)}}
+            g['91'] = {'class_type': 'ImageUpscaleWithModel', 'inputs': {'upscale_model': ['90', 0], 'image': save['inputs']['images']}}
+            save['inputs']['images'] = ['91', 0]
+        return g
 
     def convert(self, img, mid='klein4b', seed=SEED):
         self.load()
@@ -809,7 +826,9 @@ def _convert_job(job, img, mid, seed):
                 out = BACKEND.convert(img, mid, seed)
             finally:
                 PROGRESS.set(active=False)
-        out = out.convert('L').resize(img.size, Image.BICUBIC)  # 매끈한 선은 화면(js/app.js)이 다시 그린다
+        out = out.convert('L')  # 4배 확대한 선화 (약 16MP). 매끈한 선은 화면(js/app.js)과 저장(app.py)이 다시 그린다
+        if out.width < img.width:  # 확대 모델을 못 받은 경우
+            out = out.resize(img.size, Image.BICUBIC)
         buf = io.BytesIO()
         out.save(buf, 'PNG')
         JOBS[job] = {'state': 'done', 'png': buf.getvalue(), 'sec': f'{time.time() - t0:.1f}'}
