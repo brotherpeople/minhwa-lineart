@@ -1,6 +1,7 @@
 r"""Mac 패키지 만들기 (Windows 에서도 만들 수 있음): 압축 파일 하나.
 
   민화 선화 변환기 (Mac)/설치.command      더블클릭 → 파이썬·mflux 설치 + /Applications/민화 선화 변환기.app 생성
+  민화 선화 변환기 (Mac)/제거.command        더블클릭 → 앱·파이썬 환경 지우기 (모델은 물어보고, 기본은 남김)
   민화 선화 변환기 (Mac)/읽어주세요.txt
   민화 선화 변환기 (Mac)/payload/app/      index.html, css, js, server
   민화 선화 변환기 (Mac)/payload/icon.png
@@ -35,6 +36,7 @@ def lf(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
+    ap.add_argument('--version', default='dev', help='설치 화면·제거 목록에 보일 버전 (예: 1.5)')
     a = ap.parse_args()
     sys.path.insert(0, os.path.dirname(HERE))
     import make_icon
@@ -42,7 +44,9 @@ def main():
     make_icon.make(tmp)
     with zipfile.ZipFile(a.out, 'w') as z:
         add(z, '설치.command', lf(os.path.join(HERE, 'install.command')), 0o755)
+        add(z, '제거.command', lf(os.path.join(HERE, 'uninstall.command')), 0o755)
         add(z, '읽어주세요.txt', lf(os.path.join(HERE, '읽어주세요.txt')))
+        add(z, 'payload/version.txt', a.version.encode())
         add(z, 'payload/icon.png', open(os.path.join(tmp, 'icon.png'), 'rb').read())
         html = open(os.path.join(REPO, 'index.html'), encoding='utf-8').read()
         add(z, 'payload/app/index.html', html.encode('utf-8'))

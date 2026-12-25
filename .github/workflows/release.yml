@@ -29,8 +29,8 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "버전은 1.5 처럼 적어 주세요"; exit 1; }
           test -f C:/Windows/Fonts/malgunbd.ttf || { echo "맑은 고딕이 없어 아이콘을 만들 수 없습니다"; exit 1; }
           pip install pillow
-          python packaging/win/build_win.py --out "MinhwaLineart-windows-v$VERSION.zip"
-          python packaging/mac/build_mac.py --out "MinhwaLineart-mac-v$VERSION.zip"
+          python packaging/win/build_win.py --version "$VERSION" --out "MinhwaLineart-windows-v$VERSION.zip"
+          python packaging/mac/build_mac.py --version "$VERSION" --out "MinhwaLineart-mac-v$VERSION.zip"
       - name: Releases 에 올리기
         run: |
           gh release create "v$VERSION" MinhwaLineart-*.zip --target "$GITHUB_SHA" --title "민화 선화 변환기 v$VERSION" \
