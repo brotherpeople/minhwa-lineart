@@ -28,7 +28,7 @@ echo "   메모리 ${MEM}GB"
 
 step "1/4 이전 버전 정리"
 if [ -d "$SUP" ] || [ -d "/Applications/$NAME.app" ] || [ -d "$HOME/Applications/$NAME.app" ]; then
-  OLD="$(cat "$SUP/version.txt" 2>/dev/null)"
+  OLD="$(cat "$SUP/version.txt" 2>/dev/null || true)"   # v1.5 이전 설치에는 없다 (set -e 로 멈추지 않게)
   echo "   이전 버전${OLD:+($OLD)}이 설치되어 있습니다. 지우고 $VERSION 을(를) 새로 설치합니다."
   echo "   내려받은 모델과 프롬프트 설정은 남겨 두면 새 버전에서 그대로 씁니다."
   read -r -p "   모델과 설정까지 모두 지우고 처음부터 설치할까요? 지우려면 y, 남기려면 그냥 Enter: " ANS
